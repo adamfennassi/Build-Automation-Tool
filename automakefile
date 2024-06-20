@@ -1,0 +1,102 @@
+#!/bin/bash
+
+if [ -z "$1" ]; then
+  echo "Usage: $0 <config_file>"
+  exit 1
+fi
+
+config_file=$1
+
+# Default values
+PROJECT_DIR=""
+SOURCES_DIR=""
+HEADERS_DIR=""
+LIBS_DIR=""
+EXEC=""
+CC="gcc"
+CFLAGS=""
+LDFLAGS=""
+BCK_DIR=""
+ZIP="zip"
+ZIPFLAGS=""
+UNZIP="unzip"
+UNZIPFLAGS=""
+
+declare -A SOURCES
+
+while IFS=";" read -r key value; do
+  case $key in
+    "PROJECT_DIR") PROJECT_DIR=$value ;;
+    "SOURCES_DIR") SOURCES_DIR=$value ;;
+    "HEADERS_DIR") HEADERS_DIR=$value ;;
+    "LIBS_DIR") LIBS_DIR=$value ;;
+    "EXEC") EXEC=$value ;;
+    "CC") CC=$value ;;
+    "CFLAGS") CFLAGS=$value ;;
+    "LDFLAGS") LDFLAGS=$value ;;
+    "BCK_DIR") BCK_DIR=$value ;;
+    "ZIP") ZIP=$value ;;
+    "ZIPFLAGS") ZIPFLAGS=$value ;;
+    "UNZIP") UNZIP=$value ;;
+    "UNZIPFLAGS") UNZIPFLAGS=$value ;;
+    *) SOURCES["$key"]=$value ;;
+  esac
+done < "$config_file"
+
+if [ -z "$PROJECT_DIR" ] || [ ${#SOURCES[@]} -eq 0 ]; then
+  echo "PROJECT_DIR and at least one source file must be specified in the configuration file."
+  exit 1
+fi
+
+# Create the project directory if it doesn't exist
+mkdir -p "$PROJECT_DIR"
+
+# Generate the Makefile in the project directory
+makefile_path="$PROJECT_DIR/Makefile"
+{
+  echo "CC=$CC"
+  echo "CFLAGS=$CFLAGS"
+  echo "LDFLAGS=$LDFLAGS"
+  echo "EXEC=$EXEC"
+  echo ""
+  echo "SRC_DIR=$SOURCES_DIR"
+  echo "OBJ_DIR=obj"
+  echo "BCK_DIR=$BCK_DIR"
+  echo ""
+  echo "SOURCES = ${!SOURCES[@]}"
+  echo "OBJECTS = \$(patsubst \%,\$(OBJ_DIR)/\%,\$(SOURCES:.c=.o))"
+  echo ""
+  echo "all: \$(EXEC)"
+  echo ""
+  echo "\$(EXEC): \$(OBJECTS)"
+  echo -e "\t\$(CC) \$(CFLAGS) -o \$@ \$^ \$(LDFLAGS)"
+  echo ""
+  echo "\$(OBJ_DIR)/%.o: \$(SRC_DIR)/%.c"
+  echo -e "\t@mkdir -p \$(OBJ_DIR)"
+  echo -e "\t\$(CC) \$(CFLAGS) -c -o \$@ \$<"
+  echo ""
+  echo "clean:"
+  echo -e "\trm -rf \$(OBJ_DIR)"
+  echo ""
+  echo "fclean: clean"
+  echo -e "\trm -f \$(EXEC)"
+  echo ""
+  echo "re: fclean all"
+  echo ""
+  echo "archive:"
+  echo -e "\t@mkdir -p \$(BCK_DIR)"
+  echo -e "\t\$(ZIP) \$(ZIPFLAGS) \$(BCK_DIR)/backup_\$(shell date +\"%Y%m%d%H%M%S\").tar \$(SRC_DIR)/* \$(HEADERS_DIR)/* \$(LIBS_DIR)/* \$(EXEC)"
+  echo -e "\techo 'Backup archive generated.'"
+  echo ""
+  echo "revert:"
+  echo -e "\t\$(UNZIP) \$(UNZIPFLAGS) \$(shell ls -t \$(BCK_DIR)/*.tar | head -1) -C \$(PROJECT_DIR)"
+  echo ""
+  echo "num:"
+  echo -e "\t@ls \$(BCK_DIR)/*.tar | wc -l"
+  echo ""
+  echo "delete:"
+  echo -e "\trm -f \$(shell ls -t \$(BCK_DIR)/*.tar | head -1)"
+} > "$makefile_path"
+
+echo "Makefile generated successfully in $PROJECT_DIR."
+
